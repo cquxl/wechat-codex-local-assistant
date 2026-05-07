@@ -1,0 +1,18 @@
+{
+  "name": "wechat-codex-local-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "check": "node --check src/server.js && node --check src/codex-app-client.js && node --check scripts/test-app-server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "fast-xml-parser": "^4.5.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

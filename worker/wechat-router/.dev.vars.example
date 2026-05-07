@@ -1,0 +1,3 @@
+WECHAT_TOKEN=change-this-router-token
+DEVICE_CONFIG=[{"id":"desktop","label":"台式 Codex","baseUrl":"https://desktop-codex.xionglang.top","token":"desktop-web-app-token","permission":"confirm-risky","sessionMode":"isolated"},{"id":"laptop","label":"笔记本 Codex","baseUrl":"https://codex.xionglang.top","token":"laptop-web-app-token","permission":"confirm-risky","sessionMode":"isolated"}]
+

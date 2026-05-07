@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Local secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+!.env.laptop.example
+!.env.desktop.example
+.dev.vars
+.dev.vars.*
+worker/**/.dev.vars
+worker/**/.dev.vars.*
+!worker/**/.dev.vars.example
+
+# Runtime state
+logs/
+*.log
+*.pid
+
+# Generated or local build artifacts
+dist/
+worker/**/dist/
+coverage/
+.wrangler/
+worker/**/.wrangler/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.tmp

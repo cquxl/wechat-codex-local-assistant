@@ -1,0 +1,15 @@
+name = "wechat-codex-router"
+main = "src/worker.js"
+compatibility_date = "2026-05-06"
+workers_dev = false
+routes = [
+  { pattern = "wechat-router.xionglang.top/*", zone_name = "xionglang.top" }
+]
+
+# After the worker is deployed, add a custom domain or route in Cloudflare:
+#   wechat-router.xionglang.top/*
+# Then configure the WeChat Official Account server URL as:
+#   https://wechat-router.xionglang.top/wechat
+
+[vars]
+ROUTER_TITLE = "熊浪的 Codex 设备入口"
