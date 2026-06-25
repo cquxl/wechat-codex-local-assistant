@@ -172,6 +172,26 @@ function spawnCli(command, args, options = {}) {
   });
 }
 
+async function resolveCliCommand(configuredCommand, fallbackCommand) {
+  const configured = String(configuredCommand || '').trim() || fallbackCommand;
+  const configuredResult = await commandExists(configured);
+  if (configuredResult.ok) return configuredResult.path || configured;
+
+  if (fallbackCommand && configured.toLowerCase() !== String(fallbackCommand).toLowerCase()) {
+    const fallbackResult = await commandExists(fallbackCommand);
+    if (fallbackResult.ok) {
+      console.warn(`[cli] ${configured} not found; falling back to ${fallbackResult.path || fallbackCommand}`);
+      return fallbackResult.path || fallbackCommand;
+    }
+  }
+
+  return configured;
+}
+
+async function refreshCodexAppClientCommand() {
+  codexAppClient.codexBin = await resolveCliCommand(codexBin, 'codex');
+}
+
 function sanitizeProjectId(value) {
   return String(value || 'project')
     .toLowerCase()
@@ -574,10 +594,11 @@ function runCodex(prompt, sessionId = null, model = '') {
 
     const tempDir = await mkdtemp(path.join(os.tmpdir(), 'wechat-codex-'));
     const lastMessageFile = path.join(tempDir, 'last-message.txt');
+    const command = await resolveCliCommand(codexBin, 'codex');
     const args = sessionId
       ? ['exec', 'resume', ...codexResumeOptions(model), '--output-last-message', lastMessageFile, sessionId, prompt]
       : ['exec', ...codexExecOptions(model), '--color', 'never', '--output-last-message', lastMessageFile, prompt];
-    const child = spawnCli(codexBin, args, {
+    const child = spawnCli(command, args, {
       cwd: codexWorkdir,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -626,6 +647,7 @@ function runClaudeCode(prompt, sessionId, isNew, callbacks = {}, workdir = claud
   return new Promise(async (resolve) => {
     const startedAt = Date.now();
     console.log(`[claude] starting task in ${workdir}`);
+    const command = await resolveCliCommand(claudeBin, 'claude');
 
     const args = claudeStream
       ? ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
@@ -644,7 +666,7 @@ function runClaudeCode(prompt, sessionId, isNew, callbacks = {}, workdir = claud
     if (claudeEffort) args.push('--effort', claudeEffort);
     if (claudeBare) args.push('--bare');
 
-    const child = spawnCli(claudeBin, args, {
+    const child = spawnCli(command, args, {
       cwd: workdir,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -935,6 +957,7 @@ async function runAppServerConversationTurn(openId, prompt) {
   const progress = createWechatProgressReporter(openId);
 
   if (!threadId) {
+    await refreshCodexAppClientCommand();
     threadId = await codexAppClient.startThread();
     state[openId] = {
       ...current,
@@ -992,20 +1015,21 @@ async function runAppServerWebConversationTurn(sessionKey, prompt, onProgress, w
   const current = state[sessionKey] || {};
   let threadId = current.threadId;
 
-  if (!threadId) {
-    threadId = await codexAppClient.startThread(workdir);
-    state[sessionKey] = {
-      ...current,
-      threadId,
-      updatedAt: new Date().toISOString(),
-      workdir,
-      engine: 'app-server',
-      surface: 'web'
-    };
-    await writeSessionState(state);
-  }
-
   try {
+    if (!threadId) {
+      await refreshCodexAppClientCommand();
+      threadId = await codexAppClient.startThread(workdir);
+      state[sessionKey] = {
+        ...current,
+        threadId,
+        updatedAt: new Date().toISOString(),
+        workdir,
+        engine: 'app-server',
+        surface: 'web'
+      };
+      await writeSessionState(state);
+    }
+
     const result = await sendAppServerTurnWithThreadRecovery(sessionKey, state, threadId, prompt, onProgress, workdir);
     state[sessionKey] = {
       ...state[sessionKey],
@@ -1067,6 +1091,7 @@ async function sendAppServerTurnWithThreadRecovery(openId, state, threadId, prom
     if (!isThreadNotFoundError(error)) throw error;
 
     console.log(`[codex] saved thread missing, starting a new app-server thread for ${openId}`);
+    await refreshCodexAppClientCommand();
     const nextThreadId = await codexAppClient.startThread(workdir);
     state[openId] = {
       ...(state[openId] || {}),
@@ -2056,13 +2081,22 @@ async function commandExists(command) {
   if (!command) return { ok: false, path: '' };
   if (/[\\/:]/.test(command)) {
     const info = await stat(command).catch(() => null);
-    return { ok: Boolean(info?.isFile?.()), path: command };
+    if (info?.isFile?.()) return { ok: true, path: await normalizeWindowsCommandPath(command) };
+    return { ok: false, path: command };
   }
   if (process.platform !== 'win32') return { ok: false, path: '' };
   const safe = String(command).replace(/'/g, "''");
   const output = await runPowerShell(`(Get-Command '${safe}' -ErrorAction SilentlyContinue).Source`).catch(() => '');
   const found = output.trim();
-  return { ok: Boolean(found), path: found };
+  return { ok: Boolean(found), path: found ? await normalizeWindowsCommandPath(found) : '' };
+}
+
+async function normalizeWindowsCommandPath(commandPath) {
+  const value = String(commandPath || '');
+  if (process.platform !== 'win32' || !value || path.extname(value)) return value;
+  const cmdPath = `${value}.cmd`;
+  const cmdInfo = await stat(cmdPath).catch(() => null);
+  return cmdInfo?.isFile?.() ? cmdPath : value;
 }
 
 function formatBytesServer(bytes) {
