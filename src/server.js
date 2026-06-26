@@ -2094,9 +2094,12 @@ async function commandExists(command) {
 async function normalizeWindowsCommandPath(commandPath) {
   const value = String(commandPath || '');
   if (process.platform !== 'win32' || !value || path.extname(value)) return value;
-  const cmdPath = `${value}.cmd`;
-  const cmdInfo = await stat(cmdPath).catch(() => null);
-  return cmdInfo?.isFile?.() ? cmdPath : value;
+  for (const extension of ['.cmd', '.exe', '.bat']) {
+    const candidate = `${value}${extension}`;
+    const info = await stat(candidate).catch(() => null);
+    if (info?.isFile?.()) return candidate;
+  }
+  return value;
 }
 
 function formatBytesServer(bytes) {
